@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { TTL_OPTIONS, READ_OPTIONS } from "~/lib/envshare-shared";
+import {
+  TTL_OPTIONS,
+  READ_OPTIONS,
+  type CreateSecretResponse,
+} from "~/lib/envshare-shared";
 
 // Encrypt content using AES-256-GCM
 async function encryptContent(
@@ -74,11 +78,11 @@ export default function EnvSharePage() {
       });
 
       if (!response.ok) {
-        const data = await response.json();
+        const data = (await response.json()) as { error?: string };
         throw new Error(data.error || "Failed to create secret");
       }
 
-      const { id } = await response.json();
+      const { id } = (await response.json()) as CreateSecretResponse;
 
       // Build the share URL with the key in the fragment (never sent to server)
       const url = `${window.location.origin}/envshare/${id}#${key}`;

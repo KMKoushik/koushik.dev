@@ -1,5 +1,5 @@
 -- Cloudflare D1 schema for koushik.dev.
--- Apply with: npx wrangler d1 execute koushik-dev --remote --file db/schema.sql
+-- Applied by: wrangler d1 migrations apply koushik-dev --remote
 
 CREATE TABLE IF NOT EXISTS envshare_secrets (
   id TEXT PRIMARY KEY,

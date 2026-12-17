@@ -8,7 +8,7 @@ import {
 
 export async function POST(request: Request) {
   try {
-    const { password } = await request.json();
+    const { password } = (await request.json()) as { password?: string };
 
     if (!password || typeof password !== "string") {
       return NextResponse.json(

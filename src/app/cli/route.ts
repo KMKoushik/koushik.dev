@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import sharp from "sharp";
+import { decode as decodeJpeg } from "jpeg-js";
+import UPNG from "upng-js";
 
 // Catppuccin Mocha palette (ANSI approximations)
 const COLORS = {
@@ -23,36 +24,81 @@ function padAround(content: string): string {
     .join("\n");
 }
 
+interface RgbaImage {
+  width: number;
+  height: number;
+  data: Uint8Array; // RGBA, 4 bytes per pixel
+}
+
+// Pure-JS decoding (no native modules), so this runs on Cloudflare Workers.
+function decodeImage(bytes: ArrayBuffer): RgbaImage | null {
+  const head = new Uint8Array(bytes, 0, 4);
+  const isPng =
+    head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+  const isJpeg = head[0] === 0xff && head[1] === 0xd8;
+
+  if (isPng) {
+    const png = UPNG.decode(bytes);
+    const [frame] = UPNG.toRGBA8(png);
+    return { width: png.width, height: png.height, data: new Uint8Array(frame) };
+  }
+  if (isJpeg) {
+    const jpeg = decodeJpeg(new Uint8Array(bytes), {
+      useTArray: true,
+      formatAsRGBA: true,
+    });
+    return { width: jpeg.width, height: jpeg.height, data: jpeg.data };
+  }
+  return null;
+}
+
+// Area-average downscale; returns the image unchanged if it's already small.
+function resize(img: RgbaImage, width: number, height: number): RgbaImage {
+  if (img.width === width && img.height === height) return img;
+
+  const out = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.floor((y * img.height) / height);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * img.height) / height));
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.floor((x * img.width) / width);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * img.width) / width));
+      const sum = [0, 0, 0, 0];
+      for (let sy = y0; sy < y1; sy++) {
+        for (let sx = x0; sx < x1; sx++) {
+          const i = (sy * img.width + sx) * 4;
+          for (let c = 0; c < 4; c++) sum[c] += img.data[i + c];
+        }
+      }
+      const count = (y1 - y0) * (x1 - x0);
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = Math.round(sum[c] / count);
+    }
+  }
+  return { width, height, data: out };
+}
+
 async function renderAvatarAnsi(width: number): Promise<string> {
   try {
-    // Use the exact URL as provided by the user
-    const avatarUrl =
-      "https://avatars.githubusercontent.com/u/24666922?s=400&u=2f9bdbf04ee806afa8a7153a1924696024e4c87c&v=4";
-    const resp = await fetch(avatarUrl, { cache: "force-cache" });
+    // GitHub resizes avatars server-side via the `s` parameter
+    const avatarUrl = `https://avatars.githubusercontent.com/u/24666922?s=${width}&u=2f9bdbf04ee806afa8a7153a1924696024e4c87c&v=4`;
+    const resp = await fetch(avatarUrl);
     if (!resp.ok) return "";
-    const buffer = Buffer.from(await resp.arrayBuffer());
 
-    // Decode and resize with Sharp (high fidelity, supports PNG/JPEG/WebP)
     const base = { r: 30, g: 30, b: 46 };
-    const srcMeta = await sharp(buffer).metadata();
-    const srcWidth = srcMeta.width || 0;
-    const srcHeight = srcMeta.height || 0;
-    if (!srcWidth || !srcHeight) return "";
+    const decoded = decodeImage(await resp.arrayBuffer());
+    if (!decoded || !decoded.width || !decoded.height) return "";
 
-    const targetWidth = Math.max(8, Math.min(width, srcWidth));
+    const targetWidth = Math.max(8, Math.min(width, decoded.width));
     const targetPixelHeight = Math.max(
       8,
-      Math.round((srcHeight / srcWidth) * targetWidth)
+      Math.round((decoded.height / decoded.width) * targetWidth)
     );
-
-    const { data, info } = await sharp(buffer)
-      .ensureAlpha()
-      .resize({ width: targetWidth, height: targetPixelHeight, fit: "cover" })
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-
-    const w = info.width;
-    const h = info.height;
+    const { data, width: w, height: h } = resize(
+      decoded,
+      targetWidth,
+      targetPixelHeight
+    );
     const lines: string[] = [];
     for (let y = 0; y < h; y += 2) {
       let row = "";

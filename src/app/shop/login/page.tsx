@@ -25,7 +25,7 @@ export default function ShopLogin() {
         router.push("/shop");
         router.refresh();
       } else {
-        const data = await res.json();
+        const data = (await res.json()) as { error?: string };
         setError(data.error || "Invalid password");
       }
     } catch {

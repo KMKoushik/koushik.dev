@@ -7,7 +7,7 @@ export default function Home() {
       <div className="mx-auto max-w-2xl px-5 py-16 space-y-10">
         <section className="space-y-3">
           <Image
-            src="https://avatars.githubusercontent.com/u/24666922?s=400&u=2f9bdbf04ee806afa8a7153a1924696024e4c87c&v=4"
+            src="https://avatars.githubusercontent.com/u/24666922?s=160&u=2f9bdbf04ee806afa8a7153a1924696024e4c87c&v=4"
             alt="koushik mohan"
             width={80}
             height={80}

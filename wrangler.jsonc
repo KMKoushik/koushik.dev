@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "koushik-dev",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "koushik-dev"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "koushik-dev",
+      "database_id": "b8c5b7a9-3a51-4fbc-aba8-85ddc8ebd6cd",
+      "migrations_dir": "db/migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // Next.js page cache (see open-next.config.ts)
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "e1ae88de42a54f08b336b2b2c04dbaf4"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+  // Secrets (set with `wrangler secret put`): INTERNAL_PASSWORD, INTERNAL_SECRET
+}
