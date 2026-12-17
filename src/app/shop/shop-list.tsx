@@ -2,7 +2,7 @@
 
 import { useOptimistic, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { ShopItem } from "~/lib/redis";
+import type { ShopItem } from "~/lib/shop-shared";
 import { addItem, toggleItem, deleteItem, clearCompleted } from "./actions";
 
 type OptimisticAction =

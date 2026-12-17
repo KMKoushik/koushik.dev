@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSecret, decrementReads } from "~/lib/envshare";
+import { consumeSecret } from "~/lib/envshare";
 import type { GetSecretResponse } from "~/lib/envshare-shared";
 
 export async function GET(
@@ -9,7 +9,8 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const secret = await getSecret(id);
+    // Atomically uses up one read (deletes the secret when none remain)
+    const secret = await consumeSecret(id);
     if (!secret) {
       return NextResponse.json(
         { error: "Secret not found or expired" },
@@ -17,13 +18,10 @@ export async function GET(
       );
     }
 
-    // Decrement read count (this may delete the secret if reads hit 0)
-    const remainingReads = await decrementReads(id);
-
     const response: GetSecretResponse = {
       encrypted: secret.encrypted,
       iv: secret.iv,
-      reads: remainingReads ?? 0,
+      reads: secret.reads,
       expiresAt: secret.expiresAt,
     };
 

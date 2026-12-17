@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       expiresAt: now + body.ttl * 1000,
     };
 
-    await storeSecret(id, secret, body.ttl);
+    await storeSecret(id, secret);
 
     return NextResponse.json({ id });
   } catch (error) {

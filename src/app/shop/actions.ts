@@ -1,20 +1,32 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redis, SHOP_ITEMS_KEY, SHOP_SUGGESTIONS_KEY, type ShopItem } from "~/lib/redis";
+import { db } from "~/lib/db";
+import type { ShopItem } from "~/lib/shop-shared";
+
+interface ShopItemRow {
+  id: string;
+  name: string;
+  quantity: number | null;
+  completed: number;
+  created_at: number;
+}
 
 export async function getItems(): Promise<ShopItem[]> {
-  const items = await redis.hgetall<Record<string, ShopItem>>(SHOP_ITEMS_KEY);
+  // Uncompleted items first, then by creation date (oldest first)
+  const rows = await db.query<ShopItemRow>(
+    `SELECT id, name, quantity, completed, created_at
+     FROM shop_items
+     ORDER BY completed ASC, created_at ASC`
+  );
 
-  if (!items) return [];
-
-  return Object.values(items).sort((a, b) => {
-    // Uncompleted items first, then by creation date (oldest first)
-    if (a.completed !== b.completed) {
-      return a.completed ? 1 : -1;
-    }
-    return a.createdAt - b.createdAt;
-  });
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    quantity: row.quantity ?? undefined,
+    completed: row.completed === 1,
+    createdAt: row.created_at,
+  }));
 }
 
 export async function addItem(formData: FormData): Promise<void> {
@@ -23,61 +35,44 @@ export async function addItem(formData: FormData): Promise<void> {
 
   if (!name?.trim()) return;
 
-  const quantity = quantityStr ? parseInt(quantityStr, 10) : undefined;
-  const id = crypto.randomUUID();
+  const parsed = quantityStr ? parseInt(quantityStr, 10) : NaN;
+  const quantity = parsed && !isNaN(parsed) ? parsed : null;
 
-  const item: ShopItem = {
-    id,
-    name: name.trim(),
-    quantity: quantity && !isNaN(quantity) ? quantity : undefined,
-    completed: false,
-    createdAt: Date.now(),
-  };
+  await db.exec(
+    `INSERT INTO shop_items (id, name, quantity, completed, created_at)
+     VALUES (?, ?, ?, 0, ?)`,
+    [crypto.randomUUID(), name.trim(), quantity, Date.now()]
+  );
 
-  await redis.hset(SHOP_ITEMS_KEY, { [id]: item });
-  
-  // Store suggestion (using set to avoid duplicates)
-  await redis.sadd(SHOP_SUGGESTIONS_KEY, name.trim().toLowerCase());
-  
+  // Store suggestion (primary key avoids duplicates)
+  await db.exec("INSERT OR IGNORE INTO shop_suggestions (name) VALUES (?)", [
+    name.trim().toLowerCase(),
+  ]);
+
   revalidatePath("/shop");
 }
 
 export async function toggleItem(id: string): Promise<void> {
-  const item = await redis.hget<ShopItem>(SHOP_ITEMS_KEY, id);
-
-  if (!item) return;
-
-  const updatedItem: ShopItem = {
-    ...item,
-    completed: !item.completed,
-  };
-
-  await redis.hset(SHOP_ITEMS_KEY, { [id]: updatedItem });
+  await db.exec(
+    "UPDATE shop_items SET completed = 1 - completed WHERE id = ?",
+    [id]
+  );
   revalidatePath("/shop");
 }
 
 export async function deleteItem(id: string): Promise<void> {
-  await redis.hdel(SHOP_ITEMS_KEY, id);
+  await db.exec("DELETE FROM shop_items WHERE id = ?", [id]);
   revalidatePath("/shop");
 }
 
 export async function clearCompleted(): Promise<void> {
-  const items = await redis.hgetall<Record<string, ShopItem>>(SHOP_ITEMS_KEY);
-
-  if (!items) return;
-
-  const completedIds = Object.entries(items)
-    .filter(([, item]) => item.completed)
-    .map(([id]) => id);
-
-  if (completedIds.length > 0) {
-    await redis.hdel(SHOP_ITEMS_KEY, ...completedIds);
-  }
-
+  await db.exec("DELETE FROM shop_items WHERE completed = 1");
   revalidatePath("/shop");
 }
 
 export async function getSuggestions(): Promise<string[]> {
-  const suggestions = await redis.smembers(SHOP_SUGGESTIONS_KEY);
-  return suggestions || [];
+  const rows = await db.query<{ name: string }>(
+    "SELECT name FROM shop_suggestions ORDER BY name"
+  );
+  return rows.map((row) => row.name);
 }

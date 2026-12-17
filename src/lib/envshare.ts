@@ -1,11 +1,15 @@
 import "server-only";
 
-import { redis } from "./redis";
+import { db } from "./db";
 import type { EnvShareSecret } from "./envshare-shared";
 
-// Redis key prefix for envshare secrets
-export const ENVSHARE_PREFIX = "envshare:";
-
+interface SecretRow {
+  encrypted: string;
+  iv: string;
+  reads: number;
+  created_at: number;
+  expires_at: number;
+}
 
 // Generate a URL-safe nanoid (12 chars)
 export function generateId(): string {
@@ -22,54 +26,57 @@ export function generateId(): string {
 
 export async function storeSecret(
   id: string,
-  secret: EnvShareSecret,
-  ttlSeconds: number
+  secret: EnvShareSecret
 ): Promise<void> {
-  const key = `${ENVSHARE_PREFIX}${id}`;
-  await redis.setex(key, ttlSeconds, JSON.stringify(secret));
+  // Opportunistically clear out expired secrets.
+  await db.exec("DELETE FROM envshare_secrets WHERE expires_at <= ?", [
+    Date.now(),
+  ]);
+
+  await db.exec(
+    `INSERT INTO envshare_secrets (id, encrypted, iv, reads, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      secret.encrypted,
+      secret.iv,
+      secret.reads,
+      secret.createdAt,
+      secret.expiresAt,
+    ]
+  );
 }
 
-export async function getSecret(id: string): Promise<EnvShareSecret | null> {
-  const key = `${ENVSHARE_PREFIX}${id}`;
-  const data = await redis.get<string>(key);
-  if (!data) return null;
+// Read a secret and use up one of its reads in a single atomic statement, so
+// concurrent requests can never read it more times than allowed.
+// Returns the secret with its remaining reads (-1 = unlimited), or null if it
+// doesn't exist, has expired, or has no reads left.
+export async function consumeSecret(
+  id: string
+): Promise<EnvShareSecret | null> {
+  const [row] = await db.query<SecretRow>(
+    `UPDATE envshare_secrets
+     SET reads = CASE WHEN reads = -1 THEN -1 ELSE reads - 1 END
+     WHERE id = ? AND expires_at > ? AND (reads > 0 OR reads = -1)
+     RETURNING encrypted, iv, reads, created_at, expires_at`,
+    [id, Date.now()]
+  );
 
-  // Handle both string and object responses from Redis
-  if (typeof data === "string") {
-    return JSON.parse(data) as EnvShareSecret;
-  }
-  return data as unknown as EnvShareSecret;
-}
+  if (!row) return null;
 
-export async function decrementReads(id: string): Promise<number | null> {
-  const key = `${ENVSHARE_PREFIX}${id}`;
-  const secret = await getSecret(id);
-  if (!secret) return null;
-
-  // Unlimited reads
-  if (secret.reads === -1) {
-    return -1;
-  }
-
-  const newReads = secret.reads - 1;
-
-  if (newReads <= 0) {
-    // Delete the secret if no reads remaining
-    await redis.del(key);
-    return 0;
+  if (row.reads === 0) {
+    await deleteSecret(id);
   }
 
-  // Update with remaining reads, preserve TTL
-  const ttl = await redis.ttl(key);
-  if (ttl > 0) {
-    secret.reads = newReads;
-    await redis.setex(key, ttl, JSON.stringify(secret));
-  }
-
-  return newReads;
+  return {
+    encrypted: row.encrypted,
+    iv: row.iv,
+    reads: row.reads,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
 }
 
 export async function deleteSecret(id: string): Promise<void> {
-  const key = `${ENVSHARE_PREFIX}${id}`;
-  await redis.del(key);
+  await db.exec("DELETE FROM envshare_secrets WHERE id = ?", [id]);
 }
