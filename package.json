@@ -9,6 +9,7 @@
     "lint": "next lint",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy:ci": "opennextjs-cloudflare build && OPEN_NEXT_DEPLOY=true wrangler deploy",
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
     "db:migrate": "wrangler d1 migrations apply koushik-dev --remote",
     "db:migrate:local": "wrangler d1 migrations apply koushik-dev --local",

@@ -30,11 +30,13 @@ The site runs on Cloudflare Workers via `@opennextjs/cloudflare` (config: `wrang
 
 ```bash
 bun run preview      # Build and run locally in the Workers runtime
-bun run deploy       # Build and deploy to Cloudflare
+bun run deploy       # Build and deploy to Cloudflare (pre-fills the KV page cache)
+bun run deploy:ci    # What CI runs on push to main (.github/workflows/deploy.yml)
 bun run db:migrate   # Apply db/migrations to the remote D1 database
 bun run cf-typegen   # Regenerate cloudflare-env.d.ts after changing bindings
 ```
 
+- Pushing to `main` deploys via GitHub Actions. Its token is scoped to this Worker only, so it can't write KV or run D1 migrations: run `bun run db:migrate` yourself before pushing schema changes.
 - Data lives in Cloudflare D1 (`DB` binding), accessed through `src/lib/db.ts`. Add schema changes as new files in `db/migrations/`.
 - Secrets (`INTERNAL_PASSWORD`, `INTERNAL_SECRET`) are Worker secrets (`wrangler secret put`); locally they go in `.dev.vars`.
 - Native Node modules (e.g. `sharp`) don't run on Workers; use pure-JS packages.
