@@ -4,6 +4,15 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Zone routes: the DNS records for these hostnames must be proxied
+  // (orange cloud) in Cloudflare for the Worker to receive the traffic.
+  "routes": [
+    { "pattern": "koushik.dev/*", "zone_name": "koushik.dev" },
+    { "pattern": "www.koushik.dev/*", "zone_name": "koushik.dev" },
+    { "pattern": "kdawg.dev/*", "zone_name": "kdawg.dev" },
+    { "pattern": "www.kdawg.dev/*", "zone_name": "kdawg.dev" }
+  ],
+  "workers_dev": true,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

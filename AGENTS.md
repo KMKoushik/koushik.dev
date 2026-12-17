@@ -24,6 +24,21 @@ bun run start        # Start production server
 bun run lint         # Run ESLint (next lint)
 ```
 
+## Hosting & Deploy (Cloudflare Workers)
+
+The site runs on Cloudflare Workers via `@opennextjs/cloudflare` (config: `wrangler.jsonc`, `open-next.config.ts`).
+
+```bash
+bun run preview      # Build and run locally in the Workers runtime
+bun run deploy       # Build and deploy to Cloudflare
+bun run db:migrate   # Apply db/migrations to the remote D1 database
+bun run cf-typegen   # Regenerate cloudflare-env.d.ts after changing bindings
+```
+
+- Data lives in Cloudflare D1 (`DB` binding), accessed through `src/lib/db.ts`. Add schema changes as new files in `db/migrations/`.
+- Secrets (`INTERNAL_PASSWORD`, `INTERNAL_SECRET`) are Worker secrets (`wrangler secret put`); locally they go in `.dev.vars`.
+- Native Node modules (e.g. `sharp`) don't run on Workers; use pure-JS packages.
+
 **Note:** No test framework is currently configured. If tests are added:
 ```bash
 bun test             # Run all tests
